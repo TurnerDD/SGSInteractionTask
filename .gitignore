@@ -1,0 +1,147 @@
+# =============================================================================
+# Unreal Engine Git Ignore
+# AI Homelab - Source-based project profile
+# =============================================================================
+
+# Version control systems
+.p4ignore
+.p4config
+.p4tickets
+.p4trust
+.tgitconfig
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Linux
+.directory
+.Trash-*
+*~
+
+# Visual Studio
+.vs/
+*.sln
+*.slnx
+*.opensdf
+*.sdf
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.VC.opendb
+*.VC.db
+*.VC.VC.opendb
+*.ipch
+
+# Keep .vsconfig tracked.
+
+# JetBrains / ReSharper / Rider
+.idea/
+_ReSharper*/
+*.DotSettings.user
+*.sln.iml
+
+# Visual Studio Code
+.vscode/
+
+# Mono
+*.dll.mdb
+
+# Xcode
+*.xcodeproj/
+*.xcworkspace/
+xcuserdata/
+
+# Compilation databases
+compile_commands.json
+
+# Unreal Engine generated directories
+/Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+ShaderCompileWorker/DDC/
+
+# Generated file access order
+FileOpenOrder/
+
+# Engine dependency metadata
+.ue4dependencies
+
+# Generated plugin binaries
+/Plugins/**/Binaries/
+
+# Personal developer content
+/Content/Developers/
+/Plugins/**/Content/Developers/
+
+# Generated build metadata
+*.target
+*.modules
+*.version
+
+# Compiled objects and debug symbols
+*.obj
+*.o
+*.pch
+*.gch
+*.exp
+*.ilk
+*.idb
+*.pdb
+*.dmp
+*.iobj
+*.ipdb
+
+# Logs and temporary files
+*.log
+*.tmp
+*.bak
+*.swp
+*.utrace
+*.ue4stats
+*.uestats
+*.nprof
+*.stackdump
+
+# Blender backup files
+*.blend1
+*.blend2
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# Node.js
+node_modules/
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+*.local.json
+*.local.toml
+
+# Keep Source, Content, Config, Build and Plugins tracked.
+# Keep platform-specific source and configuration tracked.
+# Keep .gitignore and .gitattributes tracked.
+#
+# Binary-only plugins may require explicit exceptions.
+# Example:
+# !/Plugins/ExamplePlugin/Binaries/
+# !/Plugins/ExamplePlugin/Binaries/**
