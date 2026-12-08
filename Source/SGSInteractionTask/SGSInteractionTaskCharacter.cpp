@@ -8,10 +8,13 @@
 #include "EnhancedInputComponent.h"
 #include "InputActionValue.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "Interaction/InteractionComponent.h"
 #include "SGSInteractionTask.h"
 
 ASGSInteractionTaskCharacter::ASGSInteractionTaskCharacter()
 {
+	InteractionComponent = CreateDefaultSubobject<UInteractionComponent>(TEXT("InteractionComponent"));
+
 	// Set size for collision capsule
 	GetCapsuleComponent()->InitCapsuleSize(55.f, 96.0f);
 	
@@ -59,6 +62,12 @@ void ASGSInteractionTaskCharacter::SetupPlayerInputComponent(UInputComponent* Pl
 		// Looking/Aiming
 		EnhancedInputComponent->BindAction(LookAction, ETriggerEvent::Triggered, this, &ASGSInteractionTaskCharacter::LookInput);
 		EnhancedInputComponent->BindAction(MouseLookAction, ETriggerEvent::Triggered, this, &ASGSInteractionTaskCharacter::LookInput);
+
+		if (InteractAction)
+		{
+			EnhancedInputComponent->BindAction(InteractAction, ETriggerEvent::Started, InteractionComponent.Get(),
+				&UInteractionComponent::TryInteract);
+		}
 	}
 	else
 	{
