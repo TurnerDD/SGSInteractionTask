@@ -51,6 +51,15 @@ private:
 	UPROPERTY(EditAnywhere, Category="Interaction", meta=(ClampMin="0.01", Units="s"))
 	float ScanInterval = 0.05f;
 
+	UPROPERTY(EditAnywhere, Category="Interaction|Prioritization", meta=(ClampMin="0.0"))
+	float AlignmentWeight = 0.60f;
+
+	UPROPERTY(EditAnywhere, Category="Interaction|Prioritization", meta=(ClampMin="0.0"))
+	float DistanceWeight = 0.25f;
+
+	UPROPERTY(EditAnywhere, Category="Interaction|Prioritization", meta=(ClampMin="0.0"))
+	float PriorityWeight = 0.15f;
+
 	UPROPERTY(EditAnywhere, Category="Interaction|Debug")
 	bool bEnableDebugVisualization = false;
 

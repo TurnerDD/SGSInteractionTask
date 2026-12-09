@@ -15,6 +15,15 @@
 
 namespace
 {
+	struct FScoredSweepContact
+	{
+		const FHitResult* Hit = nullptr;
+		double FinalScore = 0.0;
+		double AlignmentScore = 0.0;
+		double DistanceScore = 0.0;
+		double PriorityScore = 0.0;
+	};
+
 	bool HasUsableContact(const FHitResult& Hit, const FVector& ViewLocation)
 	{
 		return !Hit.bStartPenetrating && !Hit.ImpactPoint.ContainsNaN() && !Hit.ImpactPoint.Equals(ViewLocation);
@@ -185,9 +194,9 @@ AActor* UInteractionComponent::FindInteractionTarget(bool bDrawScan) const
 	const FHitResult* SelectedHit = bDirectHit && IsEligibleHit(DirectHit) ? &DirectHit : nullptr;
 
 	TArray<FHitResult> SweepHits;
+	TMap<const AActor*, FScoredSweepContact> BestSweepContacts;
 #if !UE_BUILD_SHIPPING && ENABLE_DRAW_DEBUG
 	const bool bDraw = bDrawScan && bEnableDebugVisualization;
-	TArray<const FHitResult*> VisibleSweepHits;
 #endif
 	const bool bSwept = !SelectedHit && SweepRadius > UE_KINDA_SMALL_NUMBER;
 	if (bSwept)
@@ -198,6 +207,12 @@ AActor* UInteractionComponent::FindInteractionTarget(bool bDrawScan) const
 		World->SweepMultiByObjectType(SweepHits, ViewLocation, TraceEnd, FQuat::Identity, ObjectTypes,
 			FCollisionShape::MakeSphere(SweepRadius), SweepParams);
 
+		const double AlignmentFactor = FMath::Max(0.0, static_cast<double>(AlignmentWeight));
+		const double DistanceFactor = FMath::Max(0.0, static_cast<double>(DistanceWeight));
+		const double PriorityFactor = FMath::Max(0.0, static_cast<double>(PriorityWeight));
+		const double TotalWeight = AlignmentFactor + DistanceFactor + PriorityFactor;
+		double BestScore = 0.0;
+
 		for (const FHitResult& Hit : SweepHits)
 		{
 			if (!IsEligibleHit(Hit))
@@ -205,20 +220,38 @@ AActor* UInteractionComponent::FindInteractionTarget(bool bDrawScan) const
 				continue;
 			}
 
+			AActor* Actor = Hit.GetActor();
 			FHitResult Blocker;
 			const bool bBlocked = World->LineTraceSingleByChannel(Blocker, ViewLocation, Hit.ImpactPoint, ECC_Visibility, QueryParams);
-			if (!bBlocked || (Blocker.GetActor() == Hit.GetActor() && !Blocker.bStartPenetrating))
+			if (bBlocked && (Blocker.GetActor() != Actor || Blocker.bStartPenetrating))
 			{
-				if (!SelectedHit)
-				{
-					SelectedHit = &Hit;
-				}
-#if !UE_BUILD_SHIPPING && ENABLE_DRAW_DEBUG
-				if (bDraw)
-				{
-					VisibleSweepHits.Add(&Hit);
-				}
-#endif
+				continue;
+			}
+
+			const FVector ToContact = Hit.ImpactPoint - ViewLocation;
+			const double ForwardDistance = FVector::DotProduct(ToContact, ViewDirection);
+			const double PerpendicularDistance = (ToContact - ForwardDistance * ViewDirection).Size();
+			const double AlignmentScore = FMath::Clamp(1.0 - PerpendicularDistance / SweepRadius, 0.0, 1.0);
+			const double DistanceScore = FMath::Clamp(1.0 - ToContact.Size() / InteractionRange, 0.0, 1.0);
+
+			FScoredSweepContact& BestContact = BestSweepContacts.FindOrAdd(Actor);
+			const double PriorityScore = BestContact.Hit
+				? BestContact.PriorityScore
+				: FMath::Clamp(IInteractable::Execute_GetInteractionPriority(Actor), 0.0f, 1.0f);
+			const double FinalScore = TotalWeight > 0.0
+				? (AlignmentFactor * AlignmentScore + DistanceFactor * DistanceScore + PriorityFactor * PriorityScore) / TotalWeight
+				: 0.0;
+
+			if (!BestContact.Hit || FinalScore > BestContact.FinalScore)
+			{
+				BestContact = {&Hit, FinalScore, AlignmentScore, DistanceScore, PriorityScore};
+			}
+
+			// A strict comparison preserves sweep order for ties, including zero total weight.
+			if (!SelectedHit || FinalScore > BestScore)
+			{
+				SelectedHit = &Hit;
+				BestScore = FinalScore;
 			}
 		}
 	}
@@ -237,7 +270,7 @@ AActor* UInteractionComponent::FindInteractionTarget(bool bDrawScan) const
 		}
 
 		TSet<const AActor*> LabeledActors;
-		const auto DrawHit = [&](const FHitResult& Hit, bool bValid)
+		const auto DrawHit = [&](const FHitResult& Hit, const FScoredSweepContact* Contact)
 		{
 			const AActor* Actor = Hit.GetActor();
 			if (!IsValid(Actor) || !Actor->Implements<UInteractable>() || !HasUsableContact(Hit, ViewLocation)
@@ -248,6 +281,7 @@ AActor* UInteractionComponent::FindInteractionTarget(bool bDrawScan) const
 			LabeledActors.Add(Actor);
 
 			const bool bSelected = &Hit == SelectedHit;
+			const bool bValid = bSelected || Contact != nullptr;
 			const FColor Color = bSelected ? FColor::Green : (bValid ? FColor::Yellow : FColor::Red);
 			const TCHAR* Status = bSelected ? TEXT("Selected") : (bValid ? TEXT("Candidate") : TEXT("Rejected"));
 			DrawDebugPoint(World, Hit.ImpactPoint, 10.0f, Color, false, Lifetime, SDPG_Foreground);
@@ -255,29 +289,34 @@ AActor* UInteractionComponent::FindInteractionTarget(bool bDrawScan) const
 			FVector BoundsCenter;
 			FVector BoundsExtent;
 			Actor->GetActorBounds(true, BoundsCenter, BoundsExtent);
-			const FString Label = FString::Printf(TEXT("%s | %.0f cm\n%s | %s"), *Actor->GetActorNameOrLabel(),
+			FString Label = FString::Printf(TEXT("%s | %.0f cm\n%s | %s"), *Actor->GetActorNameOrLabel(),
 				FVector::Dist(ViewLocation, Hit.ImpactPoint), &Hit == &DirectHit ? TEXT("Direct Hit") : TEXT("Sweep Assist"),
 				Status);
+			if (Contact)
+			{
+				Label += FString::Printf(TEXT(" | Score: %.3f\nA: %.2f  D: %.2f  P: %.2f"),
+					Contact->FinalScore, Contact->AlignmentScore, Contact->DistanceScore, Contact->PriorityScore);
+			}
 			DrawDebugString(World, BoundsCenter + FVector(0.0, 0.0, BoundsExtent.Z + 12.0), Label,
 				nullptr, Color, Lifetime, true);
 		};
 
 		// Draw accepted contacts first so a rejected contact cannot override the actor's status.
-		if (SelectedHit)
+		if (SelectedHit == &DirectHit)
 		{
-			DrawHit(*SelectedHit, true);
+			DrawHit(DirectHit, nullptr);
 		}
-		for (const FHitResult* Hit : VisibleSweepHits)
+		for (const auto& Entry : BestSweepContacts)
 		{
-			DrawHit(*Hit, true);
+			DrawHit(*Entry.Value.Hit, &Entry.Value);
 		}
 		if (bDirectHit)
 		{
-			DrawHit(DirectHit, false);
+			DrawHit(DirectHit, nullptr);
 		}
 		for (const FHitResult& Hit : SweepHits)
 		{
-			DrawHit(Hit, false);
+			DrawHit(Hit, nullptr);
 		}
 	}
 #endif
