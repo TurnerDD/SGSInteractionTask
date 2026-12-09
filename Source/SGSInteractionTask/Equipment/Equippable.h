@@ -21,6 +21,10 @@ public:
 	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Equipment")
 	bool CanEquip(const AActor* EquipmentOwner) const;
 
+	/**
+	 * OnEquipped and OnUnequipped may update the item's presentation and interaction state.
+	 * They must not independently destroy or reparent participating actors during an equipment transition.
+	 */
 	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Equipment")
 	void OnEquipped(AActor* EquipmentOwner);
 

@@ -64,6 +64,10 @@ protected:
 	/** Digital action for interacting with the focused target. */
 	UPROPERTY(EditDefaultsOnly, Category="Input")
 	TObjectPtr<UInputAction> InteractAction;
+
+	/** Digital action for dropping the equipped item. */
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputAction> DropAction;
 	
 public:
 	ASGSInteractionTaskCharacter();
@@ -75,6 +79,8 @@ protected:
 
 	/** Called from Input Actions for looking input */
 	void LookInput(const FInputActionValue& Value);
+
+	void DropInput();
 
 	/** Handles aim inputs from either controls or UI interfaces */
 	UFUNCTION(BlueprintCallable, Category="Input")

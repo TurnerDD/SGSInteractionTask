@@ -72,6 +72,11 @@ void ASGSInteractionTaskCharacter::SetupPlayerInputComponent(UInputComponent* Pl
 			EnhancedInputComponent->BindAction(InteractAction, ETriggerEvent::Started, InteractionComponent.Get(),
 				&UInteractionComponent::TryInteract);
 		}
+
+		if (DropAction)
+		{
+			EnhancedInputComponent->BindAction(DropAction, ETriggerEvent::Started, this, &ASGSInteractionTaskCharacter::DropInput);
+		}
 	}
 	else
 	{
@@ -98,6 +103,11 @@ void ASGSInteractionTaskCharacter::LookInput(const FInputActionValue& Value)
 	// pass the axis values to the aim input
 	DoAim(LookAxisVector.X, LookAxisVector.Y);
 
+}
+
+void ASGSInteractionTaskCharacter::DropInput()
+{
+	EquipmentComponent->TryDropItem();
 }
 
 void ASGSInteractionTaskCharacter::DoAim(float Yaw, float Pitch)
