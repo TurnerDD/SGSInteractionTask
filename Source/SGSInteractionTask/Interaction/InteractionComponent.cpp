@@ -15,13 +15,13 @@
 
 namespace
 {
-	struct FScoredSweepContact
+	struct FSweepCandidate
 	{
-		const FHitResult* Hit = nullptr;
-		double FinalScore = 0.0;
-		double AlignmentScore = 0.0;
-		double DistanceScore = 0.0;
 		double PriorityScore = 0.0;
+#if !UE_BUILD_SHIPPING && ENABLE_DRAW_DEBUG
+		const FHitResult* BestDebugHit = nullptr;
+		double BestDebugScore = 0.0;
+#endif
 	};
 
 	bool HasUsableContact(const FHitResult& Hit, const FVector& ViewLocation)
@@ -194,7 +194,7 @@ AActor* UInteractionComponent::FindInteractionTarget(bool bDrawScan) const
 	const FHitResult* SelectedHit = bDirectHit && IsEligibleHit(DirectHit) ? &DirectHit : nullptr;
 
 	TArray<FHitResult> SweepHits;
-	TMap<const AActor*, FScoredSweepContact> BestSweepContacts;
+	TMap<const AActor*, FSweepCandidate> SweepCandidates;
 #if !UE_BUILD_SHIPPING && ENABLE_DRAW_DEBUG
 	const bool bDraw = bDrawScan && bEnableDebugVisualization;
 #endif
@@ -234,18 +234,23 @@ AActor* UInteractionComponent::FindInteractionTarget(bool bDrawScan) const
 			const double AlignmentScore = FMath::Clamp(1.0 - PerpendicularDistance / SweepRadius, 0.0, 1.0);
 			const double DistanceScore = FMath::Clamp(1.0 - ToContact.Size() / InteractionRange, 0.0, 1.0);
 
-			FScoredSweepContact& BestContact = BestSweepContacts.FindOrAdd(Actor);
-			const double PriorityScore = BestContact.Hit
-				? BestContact.PriorityScore
-				: FMath::Clamp(IInteractable::Execute_GetInteractionPriority(Actor), 0.0f, 1.0f);
+			FSweepCandidate* Candidate = SweepCandidates.Find(Actor);
+			if (!Candidate)
+			{
+				const double PriorityScore = FMath::Clamp(IInteractable::Execute_GetInteractionPriority(Actor), 0.0f, 1.0f);
+				Candidate = &SweepCandidates.Add(Actor, FSweepCandidate{PriorityScore});
+			}
 			const double FinalScore = TotalWeight > 0.0
-				? (AlignmentFactor * AlignmentScore + DistanceFactor * DistanceScore + PriorityFactor * PriorityScore) / TotalWeight
+				? (AlignmentFactor * AlignmentScore + DistanceFactor * DistanceScore + PriorityFactor * Candidate->PriorityScore) / TotalWeight
 				: 0.0;
 
-			if (!BestContact.Hit || FinalScore > BestContact.FinalScore)
+#if !UE_BUILD_SHIPPING && ENABLE_DRAW_DEBUG
+			if (bDraw && (!Candidate->BestDebugHit || FinalScore > Candidate->BestDebugScore))
 			{
-				BestContact = {&Hit, FinalScore, AlignmentScore, DistanceScore, PriorityScore};
+				Candidate->BestDebugHit = &Hit;
+				Candidate->BestDebugScore = FinalScore;
 			}
+#endif
 
 			// A strict comparison preserves sweep order for ties, including zero total weight.
 			if (!SelectedHit || FinalScore > BestScore)
@@ -270,7 +275,7 @@ AActor* UInteractionComponent::FindInteractionTarget(bool bDrawScan) const
 		}
 
 		TSet<const AActor*> LabeledActors;
-		const auto DrawHit = [&](const FHitResult& Hit, const FScoredSweepContact* Contact)
+		const auto DrawHit = [&](const FHitResult& Hit, const FSweepCandidate* Candidate)
 		{
 			const AActor* Actor = Hit.GetActor();
 			if (!IsValid(Actor) || !Actor->Implements<UInteractable>() || !HasUsableContact(Hit, ViewLocation)
@@ -281,7 +286,7 @@ AActor* UInteractionComponent::FindInteractionTarget(bool bDrawScan) const
 			LabeledActors.Add(Actor);
 
 			const bool bSelected = &Hit == SelectedHit;
-			const bool bValid = bSelected || Contact != nullptr;
+			const bool bValid = bSelected || Candidate != nullptr;
 			const FColor Color = bSelected ? FColor::Green : (bValid ? FColor::Yellow : FColor::Red);
 			const TCHAR* Status = bSelected ? TEXT("Selected") : (bValid ? TEXT("Candidate") : TEXT("Rejected"));
 			DrawDebugPoint(World, Hit.ImpactPoint, 10.0f, Color, false, Lifetime, SDPG_Foreground);
@@ -292,23 +297,18 @@ AActor* UInteractionComponent::FindInteractionTarget(bool bDrawScan) const
 			FString Label = FString::Printf(TEXT("%s | %.0f cm\n%s | %s"), *Actor->GetActorNameOrLabel(),
 				FVector::Dist(ViewLocation, Hit.ImpactPoint), &Hit == &DirectHit ? TEXT("Direct Hit") : TEXT("Sweep Assist"),
 				Status);
-			if (Contact)
+			if (Candidate)
 			{
-				Label += FString::Printf(TEXT(" | Score: %.3f\nA: %.2f  D: %.2f  P: %.2f"),
-					Contact->FinalScore, Contact->AlignmentScore, Contact->DistanceScore, Contact->PriorityScore);
+				Label += FString::Printf(TEXT(" | Score: %.3f"), Candidate->BestDebugScore);
 			}
 			DrawDebugString(World, BoundsCenter + FVector(0.0, 0.0, BoundsExtent.Z + 12.0), Label,
 				nullptr, Color, Lifetime, true);
 		};
 
 		// Draw accepted contacts first so a rejected contact cannot override the actor's status.
-		if (SelectedHit == &DirectHit)
+		for (const auto& Entry : SweepCandidates)
 		{
-			DrawHit(DirectHit, nullptr);
-		}
-		for (const auto& Entry : BestSweepContacts)
-		{
-			DrawHit(*Entry.Value.Hit, &Entry.Value);
+			DrawHit(*Entry.Value.BestDebugHit, &Entry.Value);
 		}
 		if (bDirectHit)
 		{

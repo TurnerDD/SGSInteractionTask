@@ -12,14 +12,17 @@
 
 namespace
 {
-	struct FBodyVelocity
+	USceneComponent* GetRegisteredRoot(const AActor* Item)
 	{
-		FName BoneName;
-		FVector Linear;
-		FVector Angular;
-	};
+		if (!IsValid(Item) || Item->IsActorBeingDestroyed())
+		{
+			return nullptr;
+		}
+		USceneComponent* Root = Item->GetRootComponent();
+		return IsValid(Root) && Root->IsRegistered() ? Root : nullptr;
+	}
 
-	bool CaptureBodyVelocities(UPrimitiveComponent& Root, TArray<FBodyVelocity>& Velocities)
+	bool CanRestorePhysicsState(UPrimitiveComponent& Root)
 	{
 		if (USkeletalMeshComponent* SkeletalRoot = Cast<USkeletalMeshComponent>(&Root))
 		{
@@ -33,27 +36,18 @@ namespace
 					return;
 				}
 
-				const bool bSimulating = SkeletalRoot->IsSimulatingPhysics(Setup->BoneName);
 				if (Setup->PhysicsType == PhysType_Default)
 				{
 					bCanRestoreSimulation &= Body->bSimulatePhysics == Root.BodyInstance.bSimulatePhysics;
 				}
 				else
 				{
-					bCanRestoreSimulation &= !bSimulating;
-				}
-				if (bSimulating)
-				{
-					Velocities.Add({Setup->BoneName, Body->GetUnrealWorldVelocity(), Body->GetUnrealWorldAngularVelocityInRadians()});
+					bCanRestoreSimulation &= !SkeletalRoot->IsSimulatingPhysics(Setup->BoneName);
 				}
 			});
 			return bCanRestoreSimulation;
 		}
 
-		if (Root.IsSimulatingPhysics())
-		{
-			Velocities.Add({NAME_None, Root.GetPhysicsLinearVelocity(), Root.GetPhysicsAngularVelocityInRadians()});
-		}
 		return true;
 	}
 
@@ -182,12 +176,7 @@ bool UEquipmentComponent::TryEquipItem(AActor* Item)
 	AActor* Owner = GetOwner();
 	AActor* OutgoingItem = GetEquippedItem();
 	USceneComponent* Target = AttachmentTarget.Get();
-	USceneComponent* ItemRoot = IsValid(Item) ? Item->GetRootComponent() : nullptr;
-	if (!HasBegunPlay() || !IsValidAttachmentTarget(Target) || !IsValid(ItemRoot)
-		|| !ItemRoot->IsRegistered() || Item->IsActorBeingDestroyed())
-	{
-		return false;
-	}
+	USceneComponent* ItemRoot = Item->GetRootComponent();
 
 	FTransform DropTransform;
 	FVector DropVelocity = FVector::ZeroVector;
@@ -196,18 +185,16 @@ bool UEquipmentComponent::TryEquipItem(AActor* Item)
 		return false;
 	}
 
-	const TWeakObjectPtr<USceneComponent> PreviousRoot = ItemRoot;
 	const TWeakObjectPtr<USceneComponent> PreviousParent = ItemRoot->GetAttachParent();
 	const FName PreviousSocket = ItemRoot->GetAttachSocketName();
 	const FTransform PreviousTransform = ItemRoot->GetComponentTransform();
 
 	FRootPhysicsState RootPhysics;
-	TArray<FBodyVelocity> PreviousVelocities;
 	UPrimitiveComponent* PrimitiveRoot = Cast<UPrimitiveComponent>(ItemRoot);
 	if (PrimitiveRoot)
 	{
 		// A welded root shares another component's body.
-		if (PrimitiveRoot->IsWelded() || !CaptureBodyVelocities(*PrimitiveRoot, PreviousVelocities))
+		if (PrimitiveRoot->IsWelded() || !CanRestorePhysicsState(*PrimitiveRoot))
 		{
 			return false;
 		}
@@ -216,42 +203,16 @@ bool UEquipmentComponent::TryEquipItem(AActor* Item)
 			PrimitiveRoot->GetCollisionResponseToChannels(), PrimitiveRoot->BodyInstance.bSimulatePhysics != 0};
 	}
 
-	const auto IsItemRootValid = [&]()
-	{
-		return IsValid(Item) && !Item->IsActorBeingDestroyed() && PreviousRoot.IsValid()
-			&& Item->GetRootComponent() == ItemRoot && ItemRoot->IsRegistered();
-	};
-
 	// Collision changes and attachment can invoke overlap callbacks.
-	const auto IsReadyToEquip = [&]()
+	const auto IsReadyToEquip = [&](const AActor* Candidate, USceneComponent* ExpectedRoot)
 	{
-		return HasBegunPlay() && IsItemRootValid() && IsValidAttachmentTarget(Target)
-			&& (!PrimitiveRoot || (IsPhysicsSuspended(*PrimitiveRoot)
-				&& PrimitiveRoot->BodyInstance.GetCollisionEnabled(false) == ECollisionEnabled::NoCollision));
-	};
-	const auto IsIncomingAttached = [&]()
-	{
-		return IsReadyToEquip() && ItemRoot->GetAttachParent() == Target;
-	};
-
-	const auto RestoreIncomingItem = [&]()
-	{
-		if (IsItemRootValid())
+		if (!HasBegunPlay() || GetRegisteredRoot(Candidate) != ExpectedRoot || !IsValidAttachmentTarget(Target))
 		{
-			RestoreItemPlacement(*ItemRoot, PreviousParent.Get(), PreviousSocket, PreviousTransform);
+			return false;
 		}
-		if (IsItemRootValid() && PrimitiveRoot)
-		{
-			RootPhysics.Restore();
-			if (IsItemRootValid())
-			{
-				for (const FBodyVelocity& Velocity : PreviousVelocities)
-				{
-					PrimitiveRoot->SetPhysicsLinearVelocity(Velocity.Linear, false, Velocity.BoneName);
-					PrimitiveRoot->SetPhysicsAngularVelocityInRadians(Velocity.Angular, false, Velocity.BoneName);
-				}
-			}
-		}
+		UPrimitiveComponent* Primitive = Cast<UPrimitiveComponent>(ExpectedRoot);
+		return !Primitive || (IsPhysicsSuspended(*Primitive)
+			&& Primitive->BodyInstance.GetCollisionEnabled(false) == ECollisionEnabled::NoCollision);
 	};
 
 	if (PrimitiveRoot)
@@ -259,60 +220,71 @@ bool UEquipmentComponent::TryEquipItem(AActor* Item)
 		SuspendRootPhysics(*PrimitiveRoot);
 	}
 
-	if (!IsReadyToEquip() || !Item->AttachToComponent(Target, FAttachmentTransformRules::SnapToTargetNotIncludingScale)
-		|| !IsIncomingAttached() || GetEquippedItem() != OutgoingItem)
+	bool bAttached = false;
+	if (IsReadyToEquip(Item, ItemRoot))
 	{
-		RestoreIncomingItem();
-		return false;
+		bAttached = Item->AttachToComponent(Target, FAttachmentTransformRules::SnapToTargetNotIncludingScale);
 	}
 
-	if (OutgoingItem)
+	const FRootPhysicsState OutgoingPhysics = EquippedRootPhysics;
+	bool bReleased = false;
+	if (bAttached && IsReadyToEquip(Item, ItemRoot) && ItemRoot->GetAttachParent() == Target)
 	{
-		const FRootPhysicsState OutgoingPhysics = EquippedRootPhysics;
-		if (!ReleaseItem(*OutgoingItem, OutgoingPhysics, DropTransform, DropVelocity))
+		if (OutgoingItem && GetEquippedItem() == OutgoingItem)
 		{
-			RestoreIncomingItem();
-			return false;
+			bReleased = ReleaseItem(*OutgoingItem, OutgoingPhysics, DropTransform, DropVelocity);
 		}
-
-		// The outgoing collision change can invalidate the incoming attachment through a callback.
-		if (!IsIncomingAttached())
+		if (!OutgoingItem || (bReleased && IsReadyToEquip(Item, ItemRoot) && ItemRoot->GetAttachParent() == Target))
 		{
-			if (GetEquippedItem() == OutgoingItem && IsValidAttachmentTarget(Target))
+			CommitEquipmentChange(OutgoingItem, Item, RootPhysics);
+			return true;
+		}
+	}
+
+	if (GetRegisteredRoot(Item) == ItemRoot)
+	{
+		RestoreItemPlacement(*ItemRoot, PreviousParent.Get(), PreviousSocket, PreviousTransform);
+	}
+	if (GetRegisteredRoot(Item) == ItemRoot && PrimitiveRoot)
+	{
+		RootPhysics.Restore();
+	}
+
+	// If the incoming attachment was lost during release, try to recover the old slot once.
+	bool bRecovered = false;
+	USceneComponent* ReleasedRoot = bReleased ? GetRegisteredRoot(OutgoingItem) : nullptr;
+	UPrimitiveComponent* ReleasedPrimitive = Cast<UPrimitiveComponent>(ReleasedRoot);
+	if (ReleasedRoot && HasBegunPlay() && IsValidAttachmentTarget(Target)
+		&& (!ReleasedPrimitive || OutgoingPhysics.Root.Get() == ReleasedPrimitive))
+	{
+		if (ReleasedPrimitive)
+		{
+			SuspendRootPhysics(*ReleasedPrimitive);
+		}
+		if (IsReadyToEquip(OutgoingItem, ReleasedRoot))
+		{
+			const bool bReattached = OutgoingItem->AttachToComponent(Target, FAttachmentTransformRules::SnapToTargetNotIncludingScale);
+			bRecovered = bReattached && IsReadyToEquip(OutgoingItem, ReleasedRoot) && ReleasedRoot->GetAttachParent() == Target;
+		}
+		if (!bRecovered)
+		{
+			if (IsValid(ReleasedRoot) && ReleasedRoot->GetAttachParent() == Target)
 			{
-				if (UPrimitiveComponent* Primitive = OutgoingPhysics.Root.Get())
-				{
-					SuspendRootPhysics(*Primitive);
-				}
-				if (!OutgoingItem->AttachToComponent(Target, FAttachmentTransformRules::SnapToTargetNotIncludingScale))
-				{
-					OutgoingPhysics.Restore();
-				}
+				ReleasedRoot->DetachFromComponent(FDetachmentTransformRules::KeepWorldTransform);
 			}
-			RestoreIncomingItem();
-			return false;
+			OutgoingPhysics.Restore();
 		}
 	}
 
-	EquippedRootPhysics = RootPhysics;
-	EquippedItem = Item;
-	if (OutgoingItem)
+	const USceneComponent* OutgoingRoot = GetRegisteredRoot(OutgoingItem);
+	const bool bOutgoingStillEquipped = bReleased ? bRecovered
+		: OutgoingRoot && IsValidAttachmentTarget(Target) && OutgoingRoot->GetAttachParent() == Target;
+	if (OutgoingItem && HasBegunPlay() && !bOutgoingStillEquipped)
 	{
-		IEquippable::Execute_OnUnequipped(OutgoingItem, Owner);
-		if (GetEquippedItem() != Item || !IsIncomingAttached())
-		{
-			return false;
-		}
+		// A failed swap can still leave the previous item in the world.
+		CommitEquipmentChange(OutgoingItem, nullptr, {});
 	}
-
-	IEquippable::Execute_OnEquipped(Item, Owner);
-	if (GetEquippedItem() != Item)
-	{
-		EquippedRootPhysics = {};
-		return false;
-	}
-	OnEquipmentChanged.Broadcast(OutgoingItem, Item);
-	return true;
+	return false;
 }
 
 bool UEquipmentComponent::FindDropPlacement(const AActor& Owner, const AActor& Item, FTransform& OutTransform,
@@ -379,9 +351,8 @@ bool UEquipmentComponent::FindDropPlacement(const AActor& Owner, const AActor& I
 bool UEquipmentComponent::ReleaseItem(AActor& Item, const FRootPhysicsState& RootPhysics, const FTransform& DropTransform,
 	const FVector& LinearVelocity)
 {
-	USceneComponent* Root = Item.GetRootComponent();
-	if (!IsValid(Root) || !Root->IsRegistered()
-		|| (Root->IsA<UPrimitiveComponent>() && RootPhysics.Root.Get() != Root))
+	USceneComponent* Root = GetRegisteredRoot(&Item);
+	if (!Root || (Root->IsA<UPrimitiveComponent>() && RootPhysics.Root.Get() != Root))
 	{
 		return false;
 	}
@@ -389,40 +360,42 @@ bool UEquipmentComponent::ReleaseItem(AActor& Item, const FRootPhysicsState& Roo
 	const TWeakObjectPtr<USceneComponent> PreviousParent = Root->GetAttachParent();
 	const FName PreviousSocket = Root->GetAttachSocketName();
 	const FTransform PreviousTransform = Root->GetComponentTransform();
-	const auto IsRootCurrent = [&]()
-	{
-		return IsValid(&Item) && !Item.IsActorBeingDestroyed() && IsValid(Root)
-			&& Item.GetRootComponent() == Root && Root->IsRegistered();
-	};
 
 	Item.DetachFromActor(FDetachmentTransformRules::KeepWorldTransform);
-	if (!IsRootCurrent() || Root->GetAttachParent())
+	if (GetRegisteredRoot(&Item) != Root || Root->GetAttachParent())
 	{
 		return false;
 	}
 
 	Item.SetActorTransform(DropTransform, /*bSweep=*/false, nullptr, ETeleportType::TeleportPhysics);
-	if (!IsRootCurrent())
+	if (GetRegisteredRoot(&Item) != Root)
 	{
 		return false;
 	}
-	if (Root->GetAttachParent() || !Root->GetComponentTransform().Equals(DropTransform))
+	const bool bPlaced = !Root->GetAttachParent() && Root->GetComponentTransform().Equals(DropTransform);
+	if (!bPlaced)
 	{
 		RestoreItemPlacement(*Root, PreviousParent.Get(), PreviousSocket, PreviousTransform);
-		return false;
+		if (GetRegisteredRoot(&Item) != Root || Root->GetAttachParent())
+		{
+			return false;
+		}
 	}
 
-	if (RootPhysics.Root.Get() == Root)
+	if (UPrimitiveComponent* PrimitiveRoot = RootPhysics.Root.Get(); PrimitiveRoot == Root)
 	{
 		RootPhysics.Restore();
-		if (UPrimitiveComponent* PrimitiveRoot = RootPhysics.Root.Get();
-			PrimitiveRoot && RootPhysics.bSimulatePhysics && PrimitiveRoot->IsAnySimulatingPhysics())
+		if (GetRegisteredRoot(&Item) != Root || Root->GetAttachParent())
+		{
+			return false;
+		}
+		if (bPlaced && RootPhysics.bSimulatePhysics && PrimitiveRoot->IsAnySimulatingPhysics())
 		{
 			PrimitiveRoot->SetAllPhysicsLinearVelocity(LinearVelocity);
 			PrimitiveRoot->SetAllPhysicsAngularVelocityInRadians(FVector::ZeroVector);
 		}
 	}
-	return IsRootCurrent() && !Root->GetAttachParent();
+	return bPlaced;
 }
 
 bool UEquipmentComponent::TryDropItem()
@@ -444,22 +417,31 @@ bool UEquipmentComponent::TryDropItem()
 
 	const TGuardValue<bool> ChangeGuard(bEquipmentChangeInProgress, true);
 	const FRootPhysicsState RootPhysics = EquippedRootPhysics;
-	if (!ReleaseItem(*PreviousItem, RootPhysics, DropTransform, LinearVelocity))
+	const bool bReleased = ReleaseItem(*PreviousItem, RootPhysics, DropTransform, LinearVelocity);
+	const USceneComponent* Root = GetRegisteredRoot(PreviousItem);
+	const USceneComponent* Target = AttachmentTarget.Get();
+	if (HasBegunPlay() && (bReleased || !Root || !IsValidAttachmentTarget(Target) || Root->GetAttachParent() != Target))
 	{
-		return false;
+		CommitEquipmentChange(PreviousItem, nullptr, {});
 	}
-	EquippedRootPhysics = {};
-	EquippedItem = nullptr;
-	if (IsValid(PreviousItem) && !PreviousItem->IsActorBeingDestroyed() && HasBegunPlay())
+	return bReleased;
+}
+
+void UEquipmentComponent::CommitEquipmentChange(AActor* PreviousItem, AActor* NewItem, const FRootPhysicsState& RootPhysics)
+{
+	EquippedItem = NewItem;
+	EquippedRootPhysics = RootPhysics;
+	AActor* Owner = GetOwner();
+	if (IsValid(PreviousItem) && !PreviousItem->IsActorBeingDestroyed())
 	{
 		IEquippable::Execute_OnUnequipped(PreviousItem, Owner);
 	}
 
-	if (HasBegunPlay())
+	if (NewItem)
 	{
-		OnEquipmentChanged.Broadcast(PreviousItem, nullptr);
+		IEquippable::Execute_OnEquipped(NewItem, Owner);
 	}
-	return true;
+	OnEquipmentChanged.Broadcast(PreviousItem, NewItem);
 }
 
 void UEquipmentComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)

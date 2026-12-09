@@ -70,7 +70,6 @@ protected:
 	void OnEquipmentStateChanged(bool bIsEquipped);
 
 private:
-	void ApplyWeaponDefinition();
 	UAmmoComponent* GetReloadAmmoComponent() const;
 	void SetMagazineAmmo(int32 NewAmmo);
 

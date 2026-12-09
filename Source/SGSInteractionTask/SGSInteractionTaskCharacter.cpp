@@ -2,7 +2,6 @@
 
 #include "SGSInteractionTaskCharacter.h"
 #include "Ammunition/AmmoComponent.h"
-#include "Animation/AnimInstance.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -21,7 +20,7 @@ ASGSInteractionTaskCharacter::ASGSInteractionTaskCharacter()
 	AmmoComponent = CreateDefaultSubobject<UAmmoComponent>(TEXT("AmmoComponent"));
 
 	// Set size for collision capsule
-	GetCapsuleComponent()->InitCapsuleSize(55.f, 96.0f);
+	GetCapsuleComponent()->InitCapsuleSize(34.0f, 96.0f);
 	
 	// Create the first person mesh that will be viewed only by this character's owner
 	FirstPersonMesh = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("First Person Mesh"));
@@ -44,8 +43,6 @@ ASGSInteractionTaskCharacter::ASGSInteractionTaskCharacter()
 	// configure the character comps
 	GetMesh()->SetOwnerNoSee(true);
 	GetMesh()->FirstPersonPrimitiveType = EFirstPersonPrimitiveType::WorldSpaceRepresentation;
-
-	GetCapsuleComponent()->SetCapsuleSize(34.0f, 96.0f);
 
 	// Configure character movement
 	GetCharacterMovement()->BrakingDecelerationFalling = 1500.0f;
@@ -75,52 +72,51 @@ void ASGSInteractionTaskCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo&
 }
 
 void ASGSInteractionTaskCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
-{	
-	// Set up action bindings
-	if (UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(PlayerInputComponent))
+{
+	UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(PlayerInputComponent);
+	if (!EnhancedInputComponent)
 	{
-		// Jumping
-		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Started, this, &ASGSInteractionTaskCharacter::DoJumpStart);
-		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Completed, this, &ASGSInteractionTaskCharacter::DoJumpEnd);
-
-		// Moving
-		EnhancedInputComponent->BindAction(MoveAction, ETriggerEvent::Triggered, this, &ASGSInteractionTaskCharacter::MoveInput);
-
-		// Looking/Aiming
-		EnhancedInputComponent->BindAction(LookAction, ETriggerEvent::Triggered, this, &ASGSInteractionTaskCharacter::LookInput);
-		EnhancedInputComponent->BindAction(MouseLookAction, ETriggerEvent::Triggered, this, &ASGSInteractionTaskCharacter::LookInput);
-
-		if (InteractAction)
-		{
-			EnhancedInputComponent->BindAction(InteractAction, ETriggerEvent::Started, InteractionComponent.Get(),
-				&UInteractionComponent::TryInteract);
-		}
-
-		if (DropAction)
-		{
-			EnhancedInputComponent->BindAction(DropAction, ETriggerEvent::Started, this, &ASGSInteractionTaskCharacter::DropInput);
-		}
-
-		if (FireAction)
-		{
-			EnhancedInputComponent->BindAction(FireAction, ETriggerEvent::Started, this, &ASGSInteractionTaskCharacter::FireInput);
-		}
-
-		if (AimAction)
-		{
-			EnhancedInputComponent->BindAction(AimAction, ETriggerEvent::Started, this, &ASGSInteractionTaskCharacter::AimInput, true);
-			EnhancedInputComponent->BindAction(AimAction, ETriggerEvent::Completed, this, &ASGSInteractionTaskCharacter::AimInput, false);
-			EnhancedInputComponent->BindAction(AimAction, ETriggerEvent::Canceled, this, &ASGSInteractionTaskCharacter::AimInput, false);
-		}
-
-		if (ReloadAction)
-		{
-			EnhancedInputComponent->BindAction(ReloadAction, ETriggerEvent::Started, this, &ASGSInteractionTaskCharacter::ReloadInput);
-		}
+		UE_LOG(LogSGSInteractionTask, Error, TEXT("%s requires an Enhanced Input Component."), *GetNameSafe(this));
+		return;
 	}
-	else
+
+	// Jumping
+	EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Started, this, &ASGSInteractionTaskCharacter::DoJumpStart);
+	EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Completed, this, &ASGSInteractionTaskCharacter::DoJumpEnd);
+
+	// Moving
+	EnhancedInputComponent->BindAction(MoveAction, ETriggerEvent::Triggered, this, &ASGSInteractionTaskCharacter::MoveInput);
+
+	// Looking/Aiming
+	EnhancedInputComponent->BindAction(LookAction, ETriggerEvent::Triggered, this, &ASGSInteractionTaskCharacter::LookInput);
+	EnhancedInputComponent->BindAction(MouseLookAction, ETriggerEvent::Triggered, this, &ASGSInteractionTaskCharacter::LookInput);
+
+	if (InteractAction)
 	{
-		UE_LOG(LogSGSInteractionTask, Error, TEXT("'%s' Failed to find an Enhanced Input Component! This template is built to use the Enhanced Input system. If you intend to use the legacy system, then you will need to update this C++ file."), *GetNameSafe(this));
+		EnhancedInputComponent->BindAction(InteractAction, ETriggerEvent::Started, InteractionComponent.Get(),
+			&UInteractionComponent::TryInteract);
+	}
+
+	if (DropAction)
+	{
+		EnhancedInputComponent->BindAction(DropAction, ETriggerEvent::Started, this, &ASGSInteractionTaskCharacter::DropInput);
+	}
+
+	if (FireAction)
+	{
+		EnhancedInputComponent->BindAction(FireAction, ETriggerEvent::Started, this, &ASGSInteractionTaskCharacter::FireInput);
+	}
+
+	if (AimAction)
+	{
+		EnhancedInputComponent->BindAction(AimAction, ETriggerEvent::Started, this, &ASGSInteractionTaskCharacter::AimInput, true);
+		EnhancedInputComponent->BindAction(AimAction, ETriggerEvent::Completed, this, &ASGSInteractionTaskCharacter::AimInput, false);
+		EnhancedInputComponent->BindAction(AimAction, ETriggerEvent::Canceled, this, &ASGSInteractionTaskCharacter::AimInput, false);
+	}
+
+	if (ReloadAction)
+	{
+		EnhancedInputComponent->BindAction(ReloadAction, ETriggerEvent::Started, this, &ASGSInteractionTaskCharacter::ReloadInput);
 	}
 }
 

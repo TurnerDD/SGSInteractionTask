@@ -17,6 +17,9 @@ class SGSINTERACTIONTASK_API UAmmoComponent : public UActorComponent
 public:
 	UAmmoComponent();
 
+	/** Returns whether the tag is a valid strict descendant of Ammo. */
+	static bool IsAmmoType(const FGameplayTag& AmmoType);
+
 	UFUNCTION(BlueprintPure, Category = "Ammunition")
 	int32 GetAmmo(FGameplayTag AmmoType) const;
 

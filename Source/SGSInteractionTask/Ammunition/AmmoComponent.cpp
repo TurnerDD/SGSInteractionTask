@@ -1,13 +1,10 @@
 #include "Ammunition/AmmoComponent.h"
 
-namespace
+bool UAmmoComponent::IsAmmoType(const FGameplayTag& AmmoType)
 {
-	bool IsAmmoType(const FGameplayTag& AmmoType)
-	{
-		static const FName AmmoRootName(TEXT("Ammo"));
-		const FGameplayTag AmmoRoot = FGameplayTag::RequestGameplayTag(AmmoRootName, false);
-		return AmmoType.IsValid() && AmmoType != AmmoRoot && AmmoType.MatchesTag(AmmoRoot);
-	}
+	static const FName AmmoRootName(TEXT("Ammo"));
+	const FGameplayTag AmmoRoot = FGameplayTag::RequestGameplayTag(AmmoRootName, false);
+	return AmmoType.IsValid() && AmmoType != AmmoRoot && AmmoType.MatchesTag(AmmoRoot);
 }
 
 UAmmoComponent::UAmmoComponent()

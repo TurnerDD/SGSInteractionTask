@@ -21,11 +21,6 @@ void AWeapon::OnConstruction(const FTransform& Transform)
 {
 	Super::OnConstruction(Transform);
 
-	ApplyWeaponDefinition();
-}
-
-void AWeapon::ApplyWeaponDefinition()
-{
 	WeaponMesh->SetSkeletalMeshAsset(IsValid(WeaponDefinition) ? WeaponDefinition->WeaponMesh.Get() : nullptr);
 }
 

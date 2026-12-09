@@ -42,7 +42,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Equipment|Dropping")
 	bool TryDropItem();
 
-	/** Broadcast after a successful change and its item notification. */
+	/** Broadcast after the slot changes and its item notifications are sent. */
 	UPROPERTY(BlueprintAssignable, Category = "Equipment")
 	FOnEquipmentChanged OnEquipmentChanged;
 
@@ -67,6 +67,7 @@ private:
 	bool FindDropPlacement(const AActor& Owner, const AActor& Item, FTransform& OutTransform, FVector& OutVelocity) const;
 	static bool ReleaseItem(AActor& Item, const FRootPhysicsState& RootPhysics, const FTransform& DropTransform,
 		const FVector& LinearVelocity);
+	void CommitEquipmentChange(AActor* PreviousItem, AActor* NewItem, const FRootPhysicsState& RootPhysics);
 
 	UPROPERTY(EditAnywhere, Category = "Equipment|Dropping", meta = (ClampMin = "0.0", Units = "cm"))
 	float DropForwardDistance = 100.0f;

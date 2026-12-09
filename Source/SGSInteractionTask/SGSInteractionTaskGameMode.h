@@ -13,9 +13,6 @@ UCLASS(abstract)
 class ASGSInteractionTaskGameMode : public AGameModeBase
 {
 	GENERATED_BODY()
-
-public:
-	ASGSInteractionTaskGameMode();
 };
 
 

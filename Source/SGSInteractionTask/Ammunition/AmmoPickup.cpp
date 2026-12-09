@@ -30,10 +30,7 @@ UAmmoComponent* AAmmoPickup::FindAmmoRecipient(const AActor* Interactor) const
 		return nullptr;
 	}
 
-	static const FName AmmoRootName(TEXT("Ammo"));
-	const FGameplayTag AmmoRoot = FGameplayTag::RequestGameplayTag(AmmoRootName, false);
-	const FGameplayTag AmmoType = AmmoDefinition->AmmoType;
-	if (!AmmoType.IsValid() || AmmoType == AmmoRoot || !AmmoType.MatchesTag(AmmoRoot))
+	if (!UAmmoComponent::IsAmmoType(AmmoDefinition->AmmoType))
 	{
 		return nullptr;
 	}
