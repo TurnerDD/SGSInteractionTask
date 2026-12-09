@@ -97,6 +97,12 @@ void ASGSInteractionTaskCharacter::SetupPlayerInputComponent(UInputComponent* Pl
 			&UInteractionComponent::TryInteract);
 	}
 
+	if (ToggleInteractionDebugAction)
+	{
+		EnhancedInputComponent->BindAction(ToggleInteractionDebugAction, ETriggerEvent::Started, InteractionComponent.Get(),
+			&UInteractionComponent::ToggleDebugVisualization);
+	}
+
 	if (DropAction)
 	{
 		EnhancedInputComponent->BindAction(DropAction, ETriggerEvent::Started, this, &ASGSInteractionTaskCharacter::DropInput);

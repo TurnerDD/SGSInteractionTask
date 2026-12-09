@@ -105,6 +105,23 @@ FInteractionPresentationData UInteractionComponent::GetCurrentPresentation() con
 	return CurrentTarget.IsValid() ? CurrentPresentation : FInteractionPresentationData{};
 }
 
+bool UInteractionComponent::IsDebugVisualizationAvailable() const
+{
+#if !UE_BUILD_SHIPPING && ENABLE_DRAW_DEBUG
+	return true;
+#else
+	return false;
+#endif
+}
+
+void UInteractionComponent::ToggleDebugVisualization()
+{
+	if (IsDebugVisualizationAvailable())
+	{
+		bEnableDebugVisualization = !bEnableDebugVisualization;
+	}
+}
+
 void UInteractionComponent::ScanForTarget()
 {
 	AActor* Target = FindInteractionTarget(true);
@@ -301,8 +318,8 @@ AActor* UInteractionComponent::FindInteractionTarget(bool bDrawScan) const
 			{
 				Label += FString::Printf(TEXT(" | Score: %.3f"), Candidate->BestDebugScore);
 			}
-			DrawDebugString(World, BoundsCenter + FVector(0.0, 0.0, BoundsExtent.Z + 12.0), Label,
-				nullptr, Color, Lifetime, true);
+			const FVector LabelLocation = BoundsCenter - FVector(0.0, 0.0, BoundsExtent.Z + 12.0);
+			DrawDebugString(World, LabelLocation, Label, nullptr, Color, Lifetime, true);
 		};
 
 		// Draw accepted contacts first so a rejected contact cannot override the actor's status.

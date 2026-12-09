@@ -36,6 +36,12 @@ public:
 	UPROPERTY(BlueprintAssignable, Category="Interaction")
 	FOnInteractionContextChanged OnInteractionContextChanged;
 
+	UFUNCTION(BlueprintPure, Category="Interaction|Debug")
+	bool IsDebugVisualizationAvailable() const;
+
+	UFUNCTION(BlueprintCallable, Category="Interaction|Debug")
+	void ToggleDebugVisualization();
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;

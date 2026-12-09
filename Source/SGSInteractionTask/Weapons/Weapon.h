@@ -69,6 +69,10 @@ protected:
 	UFUNCTION(BlueprintImplementableEvent, Category = "Weapon|Equipment")
 	void OnEquipmentStateChanged(bool bIsEquipped);
 
+	/** Called after a successful shot consumes a round. */
+	UFUNCTION(BlueprintImplementableEvent, Category = "Weapon|Firing")
+	void OnFired();
+
 private:
 	UAmmoComponent* GetReloadAmmoComponent() const;
 	void SetMagazineAmmo(int32 NewAmmo);

@@ -151,6 +151,7 @@ bool AWeapon::TryFire()
 	}
 
 	SetMagazineAmmo(CurrentAmmo - 1);
+	OnFired();
 	return true;
 }
 
