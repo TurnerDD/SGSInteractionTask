@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "Engine/TimerHandle.h"
+#include "Interaction/InteractionPresentationData.h"
 #include "InteractionComponent.generated.h"
 
 class AActor;
@@ -28,7 +29,10 @@ public:
 	UFUNCTION(BlueprintPure, Category="Interaction")
 	FText GetCurrentPrompt() const;
 
-	/** Broadcast when the scanned target or its prompt changes. A null target clears the context. */
+	UFUNCTION(BlueprintPure, Category="Interaction")
+	FInteractionPresentationData GetCurrentPresentation() const;
+
+	/** Broadcast when the scanned target, prompt, or presentation changes. A null target clears the context. */
 	UPROPERTY(BlueprintAssignable, Category="Interaction")
 	FOnInteractionContextChanged OnInteractionContextChanged;
 
@@ -56,4 +60,5 @@ private:
 	FTimerHandle ScanTimerHandle;
 	TWeakObjectPtr<AActor> CurrentTarget;
 	FText CurrentPrompt;
+	FInteractionPresentationData CurrentPresentation;
 };

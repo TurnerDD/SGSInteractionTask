@@ -12,6 +12,7 @@ public class SGSInteractionTask : ModuleRules
 			"Core",
 			"CoreUObject",
 			"Engine",
+			"GameplayTags",
 			"InputCore",
 			"EnhancedInput",
 			"UMG",

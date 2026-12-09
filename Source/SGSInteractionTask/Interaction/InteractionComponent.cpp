@@ -27,6 +27,11 @@ namespace
 			IInteractable::Execute_SetInteractionFocused(Target, bFocused);
 		}
 	}
+
+	bool HasSameDisplayText(const FText& Left, const FText& Right)
+	{
+		return Left.ToString().Equals(Right.ToString(), ESearchCase::CaseSensitive);
+	}
 }
 
 UInteractionComponent::UInteractionComponent()
@@ -58,6 +63,7 @@ void UInteractionComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	const TWeakObjectPtr<AActor> PreviousTarget = CurrentTarget;
 	CurrentTarget.Reset();
 	CurrentPrompt = FText::GetEmpty();
+	CurrentPresentation = {};
 	Super::EndPlay(EndPlayReason);
 	NotifyFocusChanged(PreviousTarget.Get(), false);
 }
@@ -85,15 +91,35 @@ FText UInteractionComponent::GetCurrentPrompt() const
 	return CurrentTarget.IsValid() ? CurrentPrompt : FText::GetEmpty();
 }
 
+FInteractionPresentationData UInteractionComponent::GetCurrentPresentation() const
+{
+	return CurrentTarget.IsValid() ? CurrentPresentation : FInteractionPresentationData{};
+}
+
 void UInteractionComponent::ScanForTarget()
 {
 	AActor* Target = FindInteractionTarget(true);
 	const TWeakObjectPtr<AActor> NewTarget = Target;
-	FText NewPrompt = Target ? IInteractable::Execute_GetInteractionPrompt(Target, GetOwner()) : FText::GetEmpty();
+	FText NewPrompt;
+	FInteractionPresentationData NewPresentation;
+	if (Target)
+	{
+		const AActor* Interactor = GetOwner();
+		NewPrompt = IInteractable::Execute_GetInteractionPrompt(Target, Interactor);
+		NewPresentation = IInteractable::Execute_GetInteractionPresentation(Target, Interactor);
+		if (NewPresentation.ActionLabel.IsEmpty())
+		{
+			NewPresentation.ActionLabel = NewPrompt;
+		}
+	}
 
 	// Compare weak identities so clearing a destroyed target still counts as a change.
 	const bool bTargetChanged = !CurrentTarget.HasSameIndexAndSerialNumber(NewTarget);
-	if (!bTargetChanged && CurrentPrompt.ToString().Equals(NewPrompt.ToString(), ESearchCase::CaseSensitive))
+	if (!bTargetChanged && HasSameDisplayText(CurrentPrompt, NewPrompt)
+		&& HasSameDisplayText(CurrentPresentation.Title, NewPresentation.Title)
+		&& HasSameDisplayText(CurrentPresentation.Subtitle, NewPresentation.Subtitle)
+		&& HasSameDisplayText(CurrentPresentation.Details, NewPresentation.Details)
+		&& HasSameDisplayText(CurrentPresentation.ActionLabel, NewPresentation.ActionLabel))
 	{
 		return;
 	}
@@ -111,6 +137,7 @@ void UInteractionComponent::ScanForTarget()
 
 	CurrentTarget = NewTarget.Get();
 	CurrentPrompt = CurrentTarget.IsValid() ? MoveTemp(NewPrompt) : FText::GetEmpty();
+	CurrentPresentation = CurrentTarget.IsValid() ? MoveTemp(NewPresentation) : FInteractionPresentationData{};
 	if (bTargetChanged)
 	{
 		NotifyFocusChanged(CurrentTarget.Get(), true);
@@ -227,7 +254,7 @@ AActor* UInteractionComponent::FindInteractionTarget(bool bDrawScan) const
 
 			FVector BoundsCenter;
 			FVector BoundsExtent;
-			Actor->GetActorBounds(false, BoundsCenter, BoundsExtent);
+			Actor->GetActorBounds(true, BoundsCenter, BoundsExtent);
 			const FString Label = FString::Printf(TEXT("%s | %.0f cm\n%s | %s"), *Actor->GetActorNameOrLabel(),
 				FVector::Dist(ViewLocation, Hit.ImpactPoint), &Hit == &DirectHit ? TEXT("Direct Hit") : TEXT("Sweep Assist"),
 				Status);

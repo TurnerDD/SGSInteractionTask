@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Interaction/InteractionPresentationData.h"
 #include "UObject/Interface.h"
 #include "Interactable.generated.h"
 
@@ -28,6 +29,10 @@ public:
 	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Interaction")
 	FText GetInteractionPrompt(const AActor* Interactor) const;
 
+	/** Returns display text for the current interaction. Implement as a side-effect-free query. */
+	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Interaction")
+	FInteractionPresentationData GetInteractionPresentation(const AActor* Interactor) const;
+
 	/** Legacy priority hook retained for existing Blueprint graphs during migration. */
 	UFUNCTION(BlueprintNativeEvent, BlueprintCallable, Category = "Interaction")
 	float GetInteractionPriority() const;
@@ -48,6 +53,11 @@ public:
 	virtual FText GetInteractionPrompt_Implementation(const AActor* Interactor) const
 	{
 		return FText::GetEmpty();
+	}
+
+	virtual FInteractionPresentationData GetInteractionPresentation_Implementation(const AActor* Interactor) const
+	{
+		return {};
 	}
 
 	virtual float GetInteractionPriority_Implementation() const
