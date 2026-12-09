@@ -12,6 +12,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Interaction/InteractionComponent.h"
 #include "SGSInteractionTask.h"
+#include "Weapons/Weapon.h"
 
 ASGSInteractionTaskCharacter::ASGSInteractionTaskCharacter()
 {
@@ -51,6 +52,28 @@ ASGSInteractionTaskCharacter::ASGSInteractionTaskCharacter()
 	GetCharacterMovement()->AirControl = 0.5f;
 }
 
+void ASGSInteractionTaskCharacter::BeginPlay()
+{
+	Super::BeginPlay();
+	NormalFOV = FirstPersonCameraComponent->FieldOfView;
+}
+
+void ASGSInteractionTaskCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
+{
+	if (HasActorBegunPlay() && FirstPersonCameraComponent->IsActive())
+	{
+		const AWeapon* Weapon = GetEquippedWeapon();
+		const float TargetFOV = Weapon && Weapon->IsAiming() ? AimingFOV : NormalFOV;
+		const float CurrentFOV = FirstPersonCameraComponent->FieldOfView;
+		if (CurrentFOV != TargetFOV)
+		{
+			FirstPersonCameraComponent->SetFieldOfView(FMath::FInterpTo(CurrentFOV, TargetFOV, DeltaTime, AimInterpolationSpeed));
+		}
+	}
+
+	Super::CalcCamera(DeltaTime, OutResult);
+}
+
 void ASGSInteractionTaskCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 {	
 	// Set up action bindings
@@ -76,6 +99,23 @@ void ASGSInteractionTaskCharacter::SetupPlayerInputComponent(UInputComponent* Pl
 		if (DropAction)
 		{
 			EnhancedInputComponent->BindAction(DropAction, ETriggerEvent::Started, this, &ASGSInteractionTaskCharacter::DropInput);
+		}
+
+		if (FireAction)
+		{
+			EnhancedInputComponent->BindAction(FireAction, ETriggerEvent::Started, this, &ASGSInteractionTaskCharacter::FireInput);
+		}
+
+		if (AimAction)
+		{
+			EnhancedInputComponent->BindAction(AimAction, ETriggerEvent::Started, this, &ASGSInteractionTaskCharacter::AimInput, true);
+			EnhancedInputComponent->BindAction(AimAction, ETriggerEvent::Completed, this, &ASGSInteractionTaskCharacter::AimInput, false);
+			EnhancedInputComponent->BindAction(AimAction, ETriggerEvent::Canceled, this, &ASGSInteractionTaskCharacter::AimInput, false);
+		}
+
+		if (ReloadAction)
+		{
+			EnhancedInputComponent->BindAction(ReloadAction, ETriggerEvent::Started, this, &ASGSInteractionTaskCharacter::ReloadInput);
 		}
 	}
 	else
@@ -108,6 +148,35 @@ void ASGSInteractionTaskCharacter::LookInput(const FInputActionValue& Value)
 void ASGSInteractionTaskCharacter::DropInput()
 {
 	EquipmentComponent->TryDropItem();
+}
+
+AWeapon* ASGSInteractionTaskCharacter::GetEquippedWeapon() const
+{
+	return Cast<AWeapon>(EquipmentComponent->GetEquippedItem());
+}
+
+void ASGSInteractionTaskCharacter::FireInput()
+{
+	if (AWeapon* Weapon = GetEquippedWeapon())
+	{
+		Weapon->TryFire();
+	}
+}
+
+void ASGSInteractionTaskCharacter::AimInput(bool bNewAiming)
+{
+	if (AWeapon* Weapon = GetEquippedWeapon())
+	{
+		Weapon->SetAiming(bNewAiming);
+	}
+}
+
+void ASGSInteractionTaskCharacter::ReloadInput()
+{
+	if (AWeapon* Weapon = GetEquippedWeapon())
+	{
+		Weapon->TryReload();
+	}
 }
 
 void ASGSInteractionTaskCharacter::DoAim(float Yaw, float Pitch)

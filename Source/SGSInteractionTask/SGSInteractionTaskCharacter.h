@@ -7,6 +7,7 @@
 #include "Logging/LogMacros.h"
 #include "SGSInteractionTaskCharacter.generated.h"
 
+class AWeapon;
 class UInputComponent;
 class USkeletalMeshComponent;
 class UCameraComponent;
@@ -14,6 +15,7 @@ class UInputAction;
 class UInteractionComponent;
 class UEquipmentComponent;
 class UAmmoComponent;
+struct FMinimalViewInfo;
 struct FInputActionValue;
 
 DECLARE_LOG_CATEGORY_EXTERN(LogTemplateCharacter, Log, All);
@@ -68,11 +70,28 @@ protected:
 	/** Digital action for dropping the equipped item. */
 	UPROPERTY(EditDefaultsOnly, Category = "Input")
 	TObjectPtr<UInputAction> DropAction;
-	
+
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputAction> FireAction;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputAction> AimAction;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputAction> ReloadAction;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|Aiming", meta = (ClampMin = "5.0", ClampMax = "170.0"))
+	float AimingFOV = 70.0f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|Aiming", meta = (ClampMin = "0.0"))
+	float AimInterpolationSpeed = 12.0f;
+
 public:
 	ASGSInteractionTaskCharacter();
+	virtual void CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult) override;
 
 protected:
+	virtual void BeginPlay() override;
 
 	/** Called from Input Actions for movement input */
 	void MoveInput(const FInputActionValue& Value);
@@ -112,5 +131,12 @@ public:
 	/** Returns first person camera component **/
 	UCameraComponent* GetFirstPersonCameraComponent() const { return FirstPersonCameraComponent; }
 
+private:
+	AWeapon* GetEquippedWeapon() const;
+	void FireInput();
+	void AimInput(bool bNewAiming);
+	void ReloadInput();
+
+	float NormalFOV = 0.0f;
 };
 

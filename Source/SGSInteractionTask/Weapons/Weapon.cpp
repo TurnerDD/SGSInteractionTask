@@ -1,8 +1,11 @@
 #include "Weapons/Weapon.h"
 
+#include "Ammunition/AmmoComponent.h"
+#include "Ammunition/AmmoDefinition.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Equipment/EquipmentComponent.h"
+#include "Templates/UnrealTemplate.h"
 #include "Weapons/WeaponDefinition.h"
 
 AWeapon::AWeapon()
@@ -103,10 +106,107 @@ void AWeapon::OnEquipped_Implementation(AActor* EquipmentOwner)
 void AWeapon::OnUnequipped_Implementation(AActor* PreviousEquipmentOwner)
 {
 	EquippedOwner.Reset();
+	SetAiming(false);
 	OnEquipmentStateChanged(false);
 }
 
 bool AWeapon::IsEquipped() const
 {
 	return EquippedOwner.IsValid();
+}
+
+bool AWeapon::IsAiming() const
+{
+	return bIsAiming;
+}
+
+bool AWeapon::CanAim() const
+{
+	const AActor* EquipmentOwner = EquippedOwner.Get();
+	if (!IsValid(WeaponDefinition) || IsActorBeingDestroyed() || !EquipmentOwner || EquipmentOwner->IsActorBeingDestroyed())
+	{
+		return false;
+	}
+
+	const UEquipmentComponent* Equipment = EquipmentOwner->FindComponentByClass<UEquipmentComponent>();
+	return IsValid(Equipment) && Equipment->GetEquippedItem() == this;
+}
+
+void AWeapon::SetAiming(bool bNewAiming)
+{
+	if (bIsAiming == bNewAiming || (bNewAiming && !CanAim()))
+	{
+		return;
+	}
+
+	bIsAiming = bNewAiming;
+	OnAimingChanged.Broadcast(bIsAiming);
+}
+
+bool AWeapon::CanFire() const
+{
+	return bIsAiming && CurrentAmmo > 0 && CanAim();
+}
+
+bool AWeapon::TryFire()
+{
+	if (!CanFire())
+	{
+		return false;
+	}
+
+	SetMagazineAmmo(CurrentAmmo - 1);
+	return true;
+}
+
+UAmmoComponent* AWeapon::GetReloadAmmoComponent() const
+{
+	if (bReloadInProgress || !CanAim() || CurrentAmmo >= WeaponDefinition->MagazineCapacity
+		|| !IsValid(WeaponDefinition->AmmoDefinition))
+	{
+		return nullptr;
+	}
+
+	UAmmoComponent* AmmoComponent = EquippedOwner->FindComponentByClass<UAmmoComponent>();
+	return IsValid(AmmoComponent) ? AmmoComponent : nullptr;
+}
+
+bool AWeapon::CanReload() const
+{
+	const UAmmoComponent* AmmoComponent = GetReloadAmmoComponent();
+	return AmmoComponent && AmmoComponent->GetAmmo(WeaponDefinition->AmmoDefinition->AmmoType) > 0;
+}
+
+bool AWeapon::TryReload()
+{
+	UAmmoComponent* AmmoComponent = GetReloadAmmoComponent();
+	if (!AmmoComponent)
+	{
+		return false;
+	}
+
+	const int32 MissingAmmo = WeaponDefinition->MagazineCapacity - CurrentAmmo;
+	int32 ConsumedAmmo;
+	{
+		// ConsumeAmmo broadcasts reserve changes before returning the amount transferred.
+		const TGuardValue<bool> ReloadGuard(bReloadInProgress, true);
+		ConsumedAmmo = AmmoComponent->ConsumeAmmo(WeaponDefinition->AmmoDefinition->AmmoType, MissingAmmo);
+	}
+	if (ConsumedAmmo == 0)
+	{
+		return false;
+	}
+
+	SetMagazineAmmo(CurrentAmmo + ConsumedAmmo);
+	return true;
+}
+
+void AWeapon::SetMagazineAmmo(int32 NewAmmo)
+{
+	const int32 PreviousAmmo = CurrentAmmo;
+	if (PreviousAmmo != NewAmmo)
+	{
+		CurrentAmmo = NewAmmo;
+		OnMagazineChanged.Broadcast(PreviousAmmo, CurrentAmmo);
+	}
 }

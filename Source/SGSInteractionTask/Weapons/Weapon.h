@@ -6,8 +6,12 @@
 #include "Interaction/Interactable.h"
 #include "Weapon.generated.h"
 
+class UAmmoComponent;
 class USkeletalMeshComponent;
 class UWeaponDefinition;
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnAimingChanged, bool, bAiming);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnMagazineChanged, int32, PreviousAmmo, int32, NewAmmo);
 
 UCLASS(Blueprintable, PrioritizeCategories = (Weapon), AutoExpandCategories = (Weapon))
 class SGSINTERACTIONTASK_API AWeapon : public AActor, public IInteractable, public IEquippable
@@ -31,6 +35,33 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Weapon|Equipment")
 	bool IsEquipped() const;
 
+	UFUNCTION(BlueprintPure, Category = "Weapon|Aiming")
+	bool IsAiming() const;
+
+	UFUNCTION(BlueprintPure, Category = "Weapon|Aiming")
+	bool CanAim() const;
+
+	UFUNCTION(BlueprintCallable, Category = "Weapon|Aiming")
+	void SetAiming(bool bNewAiming);
+
+	UFUNCTION(BlueprintPure, Category = "Weapon|Magazine")
+	bool CanFire() const;
+
+	UFUNCTION(BlueprintCallable, Category = "Weapon|Magazine")
+	bool TryFire();
+
+	UFUNCTION(BlueprintPure, Category = "Weapon|Magazine")
+	bool CanReload() const;
+
+	UFUNCTION(BlueprintCallable, Category = "Weapon|Magazine")
+	bool TryReload();
+
+	UPROPERTY(BlueprintAssignable, Category = "Weapon|Aiming")
+	FOnAimingChanged OnAimingChanged;
+
+	UPROPERTY(BlueprintAssignable, Category = "Weapon|Magazine")
+	FOnMagazineChanged OnMagazineChanged;
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -40,6 +71,8 @@ protected:
 
 private:
 	void ApplyWeaponDefinition();
+	UAmmoComponent* GetReloadAmmoComponent() const;
+	void SetMagazineAmmo(int32 NewAmmo);
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UWeaponDefinition> WeaponDefinition;
@@ -52,4 +85,7 @@ private:
 
 	UPROPERTY(Transient)
 	TWeakObjectPtr<AActor> EquippedOwner;
+
+	bool bIsAiming = false;
+	bool bReloadInProgress = false;
 };
